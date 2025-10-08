@@ -1,1 +1,40 @@
-name: my_static_website_ECS_push
+name : ECS_Push
+
+on:
+  push:
+    branches:
+      - main  
+  workflow_dispatch:
+
+  jobs:
+   build:
+    runs-on: self-hosted
+
+    steps:
+      - name: checkout code from github
+        uses: actions/checkout@v3
+
+      - name: build docker image
+        run: |
+              image_tag= latest
+              docker build -t my-app:$IMAGE_TAG .
+      - name: tag and push to ECR
+        run: |
+              AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+              AWS_REGION=$(aws configure get region)
+              REPO_URI=$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/my-app      
+
+              # Authenticate Docker to ECR
+              aws ecr get-login-password | docker login --username AWS --password-stdin $REPO_URI
+
+              # Tag and push
+              docker tag my-app:$IMAGE_TAG $REPO_URI:$IMAGE_TAG
+              docker push $REPO_URI:$IMAGE_TAG    
+
+      - name: deploy to ECS_Push
+        run: |
+               aws ecs update-service \
+               --cluster my-cluster \
+               --service my-service \
+               --force-new-deployment        
+
